@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>DC Monitor Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+        }
+
+        body.dark {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border: #334155;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text-main);
+            line-height: 1.5;
+            padding-bottom: 40px;
+            transition: background 0.2s, color 0.2s;
+        }
+
+        header {
+            background: var(--card-bg);
+            padding: 20px 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            transition: background 0.2s;
+        }
+
+        header h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-main);
+            letter-spacing: -0.5px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .alert-badge {
+            background: var(--error);
+            color: #ffffff;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            display: none;
+        }
+
+        .theme-btn {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        #last-update {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* ── Summary Bar ── */
+        #summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 16px;
+            padding: 24px 32px;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            transition: background 0.2s;
+        }
+
+        .stat-card .label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-card .value {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+
+        .stat-card.critical .value { color: var(--error); }
+        .stat-card.warning .value { color: var(--warning); }
+        .stat-card.ok .value { color: var(--success); }
+        .stat-card.info .value { color: var(--primary); }
+
+        /* ── Advanced Visualizations ── */
+        .viz-container {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            padding: 0 32px 24px 32px;
+        }
+
+        .viz-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+
+        .viz-card h2 {
+            font-size: 1rem;
+            margin-bottom: 12px;
+            color: var(--text-main);
+        }
+
+        .heatmap-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .heatmap-table th, .heatmap-table td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.85rem;
+        }
+
+        .heatmap-table th {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .heatmap-table tr {
+            cursor: pointer;
+            transition: background 0.1s;
+        }
+
+        .heatmap-table tr:hover, .heatmap-table tr.selected-row {
+            background: rgba(59, 130, 246, 0.05);
+        }
+
+        body.dark .heatmap-table tr:hover, body.dark .heatmap-table tr.selected-row {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .heatmap-cell {
+            font-weight: 700;
+            border-radius: 4px;
+            padding: 4px 8px;
+            display: inline-block;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        .heatmap-cell.ok { background: var(--success); color: white; }
+        .heatmap-cell.warning { background: var(--warning); color: white; }
+        .heatmap-cell.critical { background: var(--error); color: white; }
+
+        .radar-wrapper {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+
+        /* ── Server Grid ── */
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 20px;
+            padding: 0 32px;
+        }
+
+        .server-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+        }
+
+        .server-card:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+            transform: translateY(-2px);
+        }
+
+        .server-card.status-critical { border-left: 4px solid var(--error); }
+        .server-card.status-warning { border-left: 4px solid var(--warning); }
+        .server-card.status-ok { border-left: 4px solid var(--success); }
+
+        .server-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+
+        .server-title-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .server-name {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .server-role {
+            font-size: 0.65rem;
+            background: var(--bg);
+            padding: 4px 10px;
+            border-radius: 20px;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .order-controls {
+            display: flex;
+            gap: 4px;
+        }
+
+        .order-btn {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 2px 6px;
+            font-size: 0.7rem;
+        }
+
+        .order-btn:hover {
+            color: var(--text-main);
+            border-color: var(--text-muted);
+        }
+
+        .server-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-bottom: 20px;
+        }
+
+        /* ── Metric Bars ── */
+        .metric { margin-bottom: 12px; }
+
+        .metric-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            margin-bottom: 6px;
+        }
+
+        .metric-label {
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .metric-value { font-weight: 700; }
+
+        .bar-bg {
+            background: var(--bg);
+            border-radius: 10px;
+            height: 6px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .bar-ok { background: var(--success); }
+        .bar-warning { background: var(--warning); }
+        .bar-critical { background: var(--error); }
+
+        .metric-value.ok { color: var(--success); }
+        .metric-value.warning { color: var(--warning); }
+        .metric-value.critical { color: var(--error); }
+
+        /* ── Status Badge ── */
+        .status-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            padding: 2px 8px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+
+        .badge-online { background: #dcfce7; color: #166534; }
+        .badge-offline { background: #fee2e2; color: #991b1b; }
+        .badge-maintenance { background: #fef3c7; color: #92400e; }
+
+        /* ── Loading / Error ── */
+        #loading {
+            text-align: center;
+            padding: 100px;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        #error-banner {
+            display: none;
+            background: #fef2f2;
+            border-bottom: 1px solid #fecaca;
+            color: #dc2626;
+            padding: 12px 32px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <h1>DC Monitor</h1>
+            <span id="header-alert-badge" class="alert-badge">0 Critical</span>
+        </div>
+        <div class="header-right">
+            <button id="theme-toggle" class="theme-btn">🌙 Dark Mode</button>
+            <span id="last-update">Connecting...</span>
+        </div>
+    </header>
+
+    <div id="error-banner">
+        Cannot reach the API. Make sure DC Monitor is running and the API Key is correct.
+    </div>
+
+    <div id="summary">
+        <div class="stat-card info">
+            <div class="label">Servers</div>
+            <div class="value" id="total-servers">--</div>
+        </div>
+        <div class="stat-card ok">
+            <div class="label">Online</div>
+            <div class="value" id="online-servers">--</div>
+        </div>
+        <div class="stat-card critical">
+            <div class="label">Critical Alerts</div>
+            <div class="value" id="critical-alerts">--</div>
+        </div>
+        <div class="stat-card warning">
+            <div class="label">Warnings</div>
+            <div class="value" id="warning-alerts">--</div>
+        </div>
+    </div>
+
+    <div class="viz-container">
+        <div class="viz-card">
+            <h2>System Heatmap</h2>
+            <table class="heatmap-table">
+                <thead>
+                    <tr>
+                        <th>Server</th>
+                        <th>CPU</th>
+                        <th>Memory</th>
+                        <th>Disk</th>
+                        <th>Temp</th>
+                    </tr>
+                </thead>
+                <tbody id="heatmap-body">
+                    </tbody>
+            </table>
+        </div>
+        <div class="viz-card">
+            <h2 id="radar-title">Metric Radar</h2>
+            <div class="radar-wrapper">
+                <canvas id="radarChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading">Loading server data...</div>
+    <div id="grid"></div>
+
+    <script>
+        const API = "http://localhost:8000";
+        const API_KEY = "REPLACE_WITH_YOUR_API_KEY"; // WARNING: This is exposed in client-side code
+        const HEADERS = { "X-API-Key": API_KEY };
+        const INTERVAL = 10000; // ms
+
+        // ── Theme Management ─────────────────────────────────────────────────────
+        const themeToggle = document.getElementById("theme-toggle");
+        const currentTheme = localStorage.getItem("theme") || "light";
+
+        if (currentTheme === "dark") {
+            document.body.classList.add("dark");
+            themeToggle.textContent = "☀️ Light Mode";
+        }
+
+        themeToggle.addEventListener("click", () => {
+            document.body.classList.toggle("dark");
+            const isDark = document.body.classList.contains("dark");
+            localStorage.setItem("theme", isDark ? "dark" : "light");
+            themeToggle.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
+            if (radarChart) {
+                radarChart.options.scales.r.grid.color = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+                radarChart.options.scales.r.angleLines.color = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+                radarChart.options.scales.r.pointLabels.color = isDark ? '#94a3b8' : '#64748b';
+                radarChart.update();
+            }
+        });
+
+        // ── Ordering & State Management ──────────────────────────────────────────
+        let serverOrder = JSON.parse(localStorage.getItem("serverOrder")) || [];
+        let selectedServerId = null;
+        let radarChart = null;
+
+        window.moveServer = function(id, direction) {
+            const idx = serverOrder.indexOf(id);
+            if (idx === -1) return;
+            const newIdx = idx + direction;
+            if (newIdx < 0 || newIdx >= serverOrder.length) return;
+
+            [serverOrder[idx], serverOrder[newIdx]] = [serverOrder[newIdx], serverOrder[idx]];
+            localStorage.setItem("serverOrder", JSON.stringify(serverOrder));
+            refresh();
+        };
+
+        window.selectServer = function(id) {
+            selectedServerId = id;
+            refresh();
+        };
+
+        // ── Chart Initialization ─────────────────────────────────────────────────
+        function initRadarChart() {
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            const isDark = document.body.classList.contains("dark");
+            const gridColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
+            const labelColor = isDark ? '#94a3b8' : '#64748b';
+
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['CPU', 'Memory', 'Disk', 'Temp (Norm)'],
+                    datasets: [{
+                        label: 'Utilization %',
+                        data: [0, 0, 0, 0],
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        borderColor: 'rgba(59, 130, 246, 1)',
+                        pointBackgroundColor: 'rgba(59, 130, 246, 1)',
+                        borderWidth: 2,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            min: 0,
+                            max: 100,
+                            ticks: { display: false },
+                            grid: { color: gridColor },
+                            angleLines: { color: gridColor },
+                            pointLabels: { color: labelColor, font: { size: 11, family: 'Inter' } }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        // ── Helpers ──────────────────────────────────────────────────────────────
+        function colorClass(value, warn, crit) {
+            if (value >= crit) return "critical";
+            if (value >= warn) return "warning";
+            return "ok";
+        }
+
+        function metricBar(label, value, unit, warn, crit) {
+            const cls = colorClass(value, warn, crit);
+            const pct = Math.min(value, 100);
+            return `
+                <div class="metric">
+                    <div class="metric-header">
+                        <span class="metric-label">${label}</span>
+                        <span class="metric-value ${cls}">${value.toFixed(1)}${unit}</span>
+                    </div>
+                    <div class="bar-bg">
+                        <div class="bar-fill bar-${cls}" style="width:${pct}%"></div>
+                    </div>
+                </div>`;
+        }
+
+        function statusBadge(status) {
+            return `<span class="status-badge badge-${status}">${status}</span>`;
+        }
+
+        // ── Fetch ────────────────────────────────────────────────────────────────
+        async function fetchJSON(path) {
+            const res = await fetch(API + path, { headers: HEADERS });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        }
+
+        // ── Render ───────────────────────────────────────────────────────────────
+        function renderCard(server, metric, alertStatus) {
+            const hasAlert = alertStatus === "critical" || alertStatus === "warning";
+            const cardClass = hasAlert ? `status-${alertStatus}` : "status-ok";
+            const tempColor = colorClass(metric.temperature, 75, 90);
+            return `
+                <div class="server-card ${cardClass}">
+                    <div class="server-header">
+                        <div class="server-title-group">
+                            <span class="server-name">${server.hostname}</span>
+                            <span class="server-role">${server.role}</span>
+                        </div>
+                        <div class="order-controls">
+                            <button class="order-btn" onclick="moveServer(${server.id}, -1)">◀</button>
+                            <button class="order-btn" onclick="moveServer(${server.id}, 1)">▶</button>
+                        </div>
+                    </div>
+                    ${statusBadge(server.status)}
+                    <div class="server-meta">
+                        ${server.ip_address} &nbsp;|&nbsp;
+                        Rack ${server.rack} &nbsp;|&nbsp;
+                        ${server.datacenter_zone} &nbsp;|&nbsp;
+                        ${server.cpu_cores} cores / ${server.ram_gb}GB RAM
+                    </div>
+                    ${metricBar("CPU", metric.cpu_usage, "%", 80, 95)}
+                    ${metricBar("Memory", metric.memory_usage, "%", 85, 95)}
+                    ${metricBar("Disk", metric.disk_usage, "%", 75, 90)}
+                    <div class="metric">
+                        <div class="metric-header">
+                            <span class="metric-label">Temperature</span>
+                            <span class="metric-value ${tempColor}">${metric.temperature.toFixed(1)}°C</span>
+                        </div>
+                        <div class="bar-bg">
+                            <div class="bar-fill bar-${tempColor}" style="width:${Math.min(metric.temperature / 120 * 100, 100)}%"></div>
+                        </div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-header">
+                            <span class="metric-label">Network In</span>
+                            <span class="metric-value ok">${metric.network_in.toFixed(1)} MB/s</span>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        // ── Main Loop ────────────────────────────────────────────────────────────
+        async function refresh() {
+            try {
+                const [servers, alertSummary] = await Promise.all([
+                    fetchJSON("/servers/"),
+                    fetchJSON("/alerts/summary/open"),
+                ]);
+
+                document.getElementById("error-banner").style.display = "none";
+                document.getElementById("loading").style.display = "none";
+
+                // Update summary bar
+                const online = servers.filter(s => s.status === "online").length;
+                document.getElementById("total-servers").textContent = servers.length;
+                document.getElementById("online-servers").textContent = online;
+                document.getElementById("critical-alerts").textContent = alertSummary.critical;
+                document.getElementById("warning-alerts").textContent = alertSummary.warning;
+
+                // Update Header Alert Badge
+                const headerBadge = document.getElementById("header-alert-badge");
+                if (alertSummary.critical > 0) {
+                    headerBadge.textContent = `${alertSummary.critical} Critical`;
+                    headerBadge.style.display = "inline-block";
+                } else {
+                    headerBadge.style.display = "none";
+                }
+
+                // Synchronize serverOrder
+                const fetchedIds = servers.map(s => s.id);
+                const missingIds = fetchedIds.filter(id => !serverOrder.includes(id));
+                serverOrder = [...serverOrder, ...missingIds].filter(id => fetchedIds.includes(id));
+                localStorage.setItem("serverOrder", JSON.stringify(serverOrder));
+
+                servers.sort((a, b) => serverOrder.indexOf(a.id) - serverOrder.indexOf(b.id));
+
+                if (!selectedServerId && servers.length > 0) {
+                    selectedServerId = servers[0].id;
+                }
+
+                const metricResults = await Promise.allSettled(
+                    servers.map(s => fetchJSON(`/servers/${s.id}/metrics/latest`))
+                );
+
+                const alertResults = await Promise.allSettled(
+                    servers.map(s => fetchJSON(`/alerts/?server_id=${s.id}&status=open&limit=1`))
+                );
+
+                const grid = document.getElementById("grid");
+                const heatmapBody = document.getElementById("heatmap-body");
+                
+                let gridHTML = "";
+                let heatmapHTML = "";
+                let selectedMetric = null;
+                let selectedHostname = "";
+
+                servers.forEach((server, i) => {
+                    const metricResult = metricResults[i];
+                    if (metricResult.status === "rejected") return;
+                    
+                    const metric = metricResult.value;
+                    const alerts = alertResults[i].status === "fulfilled" ? alertResults[i].value : [];
+                    const alertStatus = alerts.length > 0 ? alerts[0].severity : "ok";
+                    
+                    // Grid Build
+                    gridHTML += renderCard(server, metric, alertStatus);
+
+                    // Heatmap Build
+                    const cpuCls = colorClass(metric.cpu_usage, 80, 95);
+                    const memCls = colorClass(metric.memory_usage, 85, 95);
+                    const diskCls = colorClass(metric.disk_usage, 75, 90);
+                    const tempCls = colorClass(metric.temperature, 75, 90);
+                    
+                    const isSelected = server.id === selectedServerId;
+                    if (isSelected) {
+                        selectedMetric = metric;
+                        selectedHostname = server.hostname;
+                    }
+
+                    heatmapHTML += `
+                        <tr class="${isSelected ? 'selected-row' : ''}" onclick="selectServer(${server.id})">
+                            <td>${server.hostname}</td>
+                            <td><span class="heatmap-cell ${cpuCls}">${metric.cpu_usage.toFixed(1)}</span></td>
+                            <td><span class="heatmap-cell ${memCls}">${metric.memory_usage.toFixed(1)}</span></td>
+                            <td><span class="heatmap-cell ${diskCls}">${metric.disk_usage.toFixed(1)}</span></td>
+                            <td><span class="heatmap-cell ${tempCls}">${metric.temperature.toFixed(1)}</span></td>
+                        </tr>`;
+                });
+
+                grid.innerHTML = gridHTML;
+                heatmapBody.innerHTML = heatmapHTML;
+
+                // Update Radar
+                if (selectedMetric && radarChart) {
+                    document.getElementById("radar-title").textContent = `Radar: ${selectedHostname}`;
+                    
+                    // Normalize temperature (assuming max roughly 120C) to 0-100 scale for visual balance
+                    const normTemp = Math.min((selectedMetric.temperature / 120) * 100, 100);
+                    
+                    radarChart.data.datasets[0].data = [
+                        selectedMetric.cpu_usage,
+                        selectedMetric.memory_usage,
+                        selectedMetric.disk_usage,
+                        normTemp
+                    ];
+                    
+                    // Adjust color based on stress
+                    const maxMetric = Math.max(...radarChart.data.datasets[0].data);
+                    let radarColor = 'rgba(59, 130, 246, 1)'; // primary
+                    let radarBg = 'rgba(59, 130, 246, 0.2)';
+                    
+                    if (maxMetric >= 95) {
+                        radarColor = 'rgba(239, 68, 68, 1)'; // error
+                        radarBg = 'rgba(239, 68, 68, 0.2)';
+                    } else if (maxMetric >= 80) {
+                        radarColor = 'rgba(245, 158, 11, 1)'; // warning
+                        radarBg = 'rgba(245, 158, 11, 0.2)';
+                    }
+
+                    radarChart.data.datasets[0].borderColor = radarColor;
+                    radarChart.data.datasets[0].pointBackgroundColor = radarColor;
+                    radarChart.data.datasets[0].backgroundColor = radarBg;
+                    
+                    radarChart.update();
+                }
+
+                document.getElementById("last-update").textContent = "Last update: " + new Date().toLocaleTimeString();
+            } catch (err) {
+                document.getElementById("error-banner").style.display = "block";
+                document.getElementById("last-update").textContent = "connection-error";
+            }
+        }
+        
+        // Initial load
+        initRadarChart();
+        refresh();
+        setInterval(refresh, INTERVAL);
+    </script>
+</body>
+</html>
