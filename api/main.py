@@ -1,14 +1,12 @@
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from sqlalchemy.orm import Session
 import logging
+from contextlib import asynccontextmanager
 
-from database import engine, SessionLocal
 import models
-from routers import servers, metrics, alerts, compare
-
-
+from database import SessionLocal, engine
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from routers import alerts, compare, metrics, servers
+from sqlalchemy.orm import Session
 
 # Configure logging
 logging.basicConfig(
@@ -17,47 +15,111 @@ logging.basicConfig(
 )
 logger = logging.getLogger("api.main")
 
+
 def seed_database(db: Session):
     if db.query(models.Server).count() > 0:
         return
 
     sample_servers = [
-        models.Server(hostname="web-01",        ip_address="10.0.1.10", rack="A1",
-                      datacenter_zone="Zone-1", role="web",
-                      os="Ubuntu 22.04 LTS", cpu_cores=8, ram_gb=32,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="web-02",        ip_address="10.0.1.11", rack="A1",
-                      datacenter_zone="Zone-1", role="web",
-                      os="Ubuntu 22.04 LTS", cpu_cores=8, ram_gb=32,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="db-primary",    ip_address="10.0.2.10", rack="B1",
-                      datacenter_zone="Zone-1", role="database",
-                      os="Ubuntu 22.04 LTS", cpu_cores=16, ram_gb=128,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="db-replica",    ip_address="10.0.2.11", rack="B2",
-                      datacenter_zone="Zone-1", role="database",
-                      os="Ubuntu 22.04 LTS", cpu_cores=16, ram_gb=128,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="storage-01",    ip_address="10.0.3.10", rack="C1",
-                      datacenter_zone="Zone-2", role="storage",
-                      os="Ubuntu 22.04 LTS", cpu_cores=4, ram_gb=16,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="cache-01",      ip_address="10.0.4.10", rack="D1",
-                      datacenter_zone="Zone-2", role="cache",
-                      os="Ubuntu 22.04 LTS", cpu_cores=8, ram_gb=64,
-                      status=models.ServerStatus.maintenance),
-        models.Server(hostname="backup-01",       ip_address="10.0.5.10", rack="E1",
-                      datacenter_zone="Zone-2", role="backup",
-                      os="Ubuntu 22.04 LTS", cpu_cores=4, ram_gb=16,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="monitor-01",      ip_address="10.0.6.10", rack="F1",
-                      datacenter_zone="Zone-3", role="monitoring",
-                      os="Ubuntu 22.04 LTS", cpu_cores=8, ram_gb=32,
-                      status=models.ServerStatus.online),
-        models.Server(hostname="loadbalancer-01", ip_address="10.0.7.10", rack="G1",
-                      datacenter_zone="Zone-3", role="loadbalancer",
-                      os="Ubuntu 22.04 LTS", cpu_cores=8, ram_gb=16,
-                      status=models.ServerStatus.online),
+        models.Server(
+            hostname="web-01",
+            ip_address="10.0.1.10",
+            rack="A1",
+            datacenter_zone="Zone-1",
+            role="web",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=8,
+            ram_gb=32,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="web-02",
+            ip_address="10.0.1.11",
+            rack="A1",
+            datacenter_zone="Zone-1",
+            role="web",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=8,
+            ram_gb=32,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="db-primary",
+            ip_address="10.0.2.10",
+            rack="B1",
+            datacenter_zone="Zone-1",
+            role="database",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=16,
+            ram_gb=128,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="db-replica",
+            ip_address="10.0.2.11",
+            rack="B2",
+            datacenter_zone="Zone-1",
+            role="database",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=16,
+            ram_gb=128,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="storage-01",
+            ip_address="10.0.3.10",
+            rack="C1",
+            datacenter_zone="Zone-2",
+            role="storage",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=4,
+            ram_gb=16,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="cache-01",
+            ip_address="10.0.4.10",
+            rack="D1",
+            datacenter_zone="Zone-2",
+            role="cache",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=8,
+            ram_gb=64,
+            status=models.ServerStatus.maintenance,
+        ),
+        models.Server(
+            hostname="backup-01",
+            ip_address="10.0.5.10",
+            rack="E1",
+            datacenter_zone="Zone-2",
+            role="backup",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=4,
+            ram_gb=16,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="monitor-01",
+            ip_address="10.0.6.10",
+            rack="F1",
+            datacenter_zone="Zone-3",
+            role="monitoring",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=8,
+            ram_gb=32,
+            status=models.ServerStatus.online,
+        ),
+        models.Server(
+            hostname="loadbalancer-01",
+            ip_address="10.0.7.10",
+            rack="G1",
+            datacenter_zone="Zone-3",
+            role="loadbalancer",
+            os="Ubuntu 22.04 LTS",
+            cpu_cores=8,
+            ram_gb=16,
+            status=models.ServerStatus.online,
+        ),
     ]
     db.add_all(sample_servers)
     db.commit()
@@ -96,6 +158,7 @@ app.include_router(servers.router)
 app.include_router(metrics.router)
 app.include_router(alerts.router)
 app.include_router(compare.router)
+
 
 @app.get("/", tags=["Health"])
 def root():

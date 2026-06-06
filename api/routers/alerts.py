@@ -1,13 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
-from typing import List
 from datetime import datetime
-    
-from database import get_db
-from models import Alert, AlertStatus, AlertSeverity
-from schemas import AlertCreate, AlertUpdate, AlertOut
+from typing import List
 
-from models import Server
+from database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query
+from models import Alert, AlertSeverity, AlertStatus, Server
+from schemas import AlertCreate, AlertOut, AlertUpdate
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/alerts", tags=["Alerts"])
 
@@ -19,7 +17,7 @@ def list_alerts(
     server_id: int = None,
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     Return alerts. Optionally filter by severity, status, server_id.
@@ -34,18 +32,14 @@ def list_alerts(
     if server_id:
         query = query.filter(Alert.server_id == server_id)
 
-    alerts = (
-        query
-        .order_by(Alert.created_at.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    alerts = query.order_by(Alert.created_at.desc()).offset(offset).limit(limit).all()
 
     return alerts
 
-@router.post("/", response_model=AlertOut, status_code=201,
-            summary="Create an alert manually")
+
+@router.post(
+    "/", response_model=AlertOut, status_code=201, summary="Create an alert manually"
+)
 def create_alert(payload: AlertCreate, db: Session = Depends(get_db)):
     alert = Alert(**payload.model_dump())
     db.add(alert)
@@ -76,8 +70,9 @@ def get_alert(alert_id: int, db: Session = Depends(get_db)):
     return alert
 
 
-@router.patch("/{alert_id}", response_model=AlertOut,
-            summary="Acknowledge or resolve an alert")
+@router.patch(
+    "/{alert_id}", response_model=AlertOut, summary="Acknowledge or resolve an alert"
+)
 def update_alert(alert_id: int, payload: AlertUpdate, db: Session = Depends(get_db)):
     alert = db.query(Alert).filter(Alert.id == alert_id).first()
     if not alert:
@@ -91,15 +86,19 @@ def update_alert(alert_id: int, payload: AlertUpdate, db: Session = Depends(get_
     db.refresh(alert)
     return alert
 
-@router.get("/{server_id}/alerts", response_model=List[AlertOut],
-            summary="Get alert history for a server")
+
+@router.get(
+    "/{server_id}/alerts",
+    response_model=List[AlertOut],
+    summary="Get alert history for a server",
+)
 def get_server_alerts(
     server_id: int,
     severity: str = None,
     status: str = None,
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     Return the full alert history for a specific server.
@@ -117,12 +116,6 @@ def get_server_alerts(
     if status:
         query = query.filter(Alert.status == status)
 
-    alerts = (
-        query
-        .order_by(Alert.created_at.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    alerts = query.order_by(Alert.created_at.desc()).offset(offset).limit(limit).all()
 
     return alerts

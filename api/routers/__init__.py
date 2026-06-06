@@ -1,1 +1,4 @@
-from routers import servers as servers, metrics as metrics, alerts as alerts, compare as compare
+from routers import alerts as alerts
+from routers import compare as compare
+from routers import metrics as metrics
+from routers import servers as servers

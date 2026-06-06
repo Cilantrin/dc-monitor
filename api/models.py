@@ -1,9 +1,9 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Enum
-from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 import enum
 
 from database import Base
+from sqlalchemy import Column, DateTime, Enum, Float, ForeignKey, Integer, String
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 
 
 class ServerStatus(str, enum.Enum):
@@ -38,8 +38,13 @@ class Server(Base):
     cpu_cores = Column(Integer, nullable=False, default=8)
     ram_gb = Column(Integer, nullable=False, default=32)
     created_at = Column(DateTime, server_default=func.now())
-    metrics = relationship("Metric", back_populates="server", cascade="all, delete-orphan")
-    alerts = relationship("Alert", back_populates="server", cascade="all, delete-orphan")
+    metrics = relationship(
+        "Metric", back_populates="server", cascade="all, delete-orphan"
+    )
+    alerts = relationship(
+        "Alert", back_populates="server", cascade="all, delete-orphan"
+    )
+
 
 class Metric(Base):
     __tablename__ = "metrics"

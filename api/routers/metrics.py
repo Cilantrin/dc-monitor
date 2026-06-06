@@ -1,17 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
-from sqlalchemy.orm import Session
-from sqlalchemy import func
-from typing import List
-from datetime import datetime, timedelta
+import json
 import logging
 import os
-import json
-import redis
+from datetime import datetime, timedelta
+from typing import List
 
-from database import get_db, SessionLocal
-from models import Server, Metric, Alert, AlertSeverity, AlertStatus
-from schemas import MetricCreate, MetricOut, MetricSummary
+import redis
 import telegram
+from database import SessionLocal, get_db
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from models import Alert, AlertSeverity, AlertStatus, Metric, Server
+from schemas import MetricCreate, MetricOut, MetricSummary
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger("api.metrics")
 cache = redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"))
@@ -20,11 +20,12 @@ router = APIRouter(prefix="/servers/{server_id}/metrics", tags=["Metrics"])
 
 # Thresholds based on industry standards
 THRESHOLDS = {
-    "cpu_usage":      {"warning": 80.0, "critical": 95.0},
-    "memory_usage":   {"warning": 85.0, "critical": 95.0},
-    "disk_usage":     {"warning": 75.0, "critical": 90.0},
-    "temperature":    {"warning": 75.0, "critical": 90.0},
+    "cpu_usage": {"warning": 80.0, "critical": 95.0},
+    "memory_usage": {"warning": 85.0, "critical": 95.0},
+    "disk_usage": {"warning": 75.0, "critical": 90.0},
+    "temperature": {"warning": 75.0, "critical": 90.0},
 }
+
 
 def _auto_generate_alerts(server_id: int, metric_id: int):
     """
@@ -34,7 +35,7 @@ def _auto_generate_alerts(server_id: int, metric_id: int):
     with SessionLocal() as db:
         server = db.query(Server).filter(Server.id == server_id).first()
         metric = db.query(Metric).filter(Metric.id == metric_id).first()
-        
+
         if not server or not metric:
             return
 
@@ -73,15 +74,16 @@ def _auto_generate_alerts(server_id: int, metric_id: int):
                         severity=severity,
                         metric=metric_name,
                         message=(
-                            f"{server.hostname}: {metric_name.replace('_', ' ').title()} "
+                            f"{server.hostname}: "
+                            f"{metric_name.replace('_', ' ').title()} "
                             f"is {value:.1f} (threshold: {threshold})"
                         ),
                         value=value,
                         threshold=threshold,
                     )
                     db.add(alert)
-                    db.commit() 
-                    
+                    db.commit()
+
                     if severity == AlertSeverity.critical:
                         telegram.send_alert(
                             severity=severity.value,
@@ -105,19 +107,25 @@ def _auto_generate_alerts(server_id: int, metric_id: int):
                     open_alert.status = AlertStatus.resolved
                     open_alert.resolved_at = datetime.utcnow()
                     db.commit()
-                    
+
                     logger.info(
                         f"[auto-resolve] {server.hostname}: {metric_name} "
-                        f"back to normal ({value:.1f}). Alert #{open_alert.id} resolved."
+                        f"back to normal ({value:.1f}). "
+                        f"Alert #{open_alert.id} resolved."
                     )
 
-@router.post("/", response_model=MetricOut, status_code=201,
-            summary="Record a new metric snapshot")
+
+@router.post(
+    "/",
+    response_model=MetricOut,
+    status_code=201,
+    summary="Record a new metric snapshot",
+)
 def record_metric(
     server_id: int,
     payload: MetricCreate,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     server = db.query(Server).filter(Server.id == server_id).first()
     if not server:
@@ -131,20 +139,21 @@ def record_metric(
     background_tasks.add_task(_auto_generate_alerts, server.id, metric.id)
     return metric
 
+
 @router.get("/", response_model=List[MetricOut], summary="List metrics for a server")
 def list_metrics(
     server_id: int,
     hours: int = Query(default=1, ge=1, le=168),
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     server = db.query(Server).filter(Server.id == server_id).first()
     if not server:
         raise HTTPException(status_code=404, detail="Server not found.")
 
     since = datetime.utcnow() - timedelta(hours=hours)
-    
+
     metrics = (
         db.query(Metric)
         .filter(Metric.server_id == server_id, Metric.recorded_at >= since)
@@ -154,6 +163,7 @@ def list_metrics(
         .all()
     )
     return metrics
+
 
 @router.get("/latest", response_model=MetricOut, summary="Get latest metric snapshot")
 def latest_metric(server_id: int, db: Session = Depends(get_db)):
@@ -171,11 +181,12 @@ def latest_metric(server_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="No metrics recorded yet.")
     return metric
 
+
 @router.get("/summary", response_model=MetricSummary, summary="Aggregated stats")
 def metric_summary(
     server_id: int,
     hours: int = Query(default=24, ge=1, le=168),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     cache_key = f"summary:{server_id}:{hours}"
     try:
@@ -190,7 +201,7 @@ def metric_summary(
         raise HTTPException(status_code=404, detail="Server not found.")
 
     since = datetime.utcnow() - timedelta(hours=hours)
-    
+
     result = (
         db.query(
             func.avg(Metric.cpu_usage).label("avg_cpu"),
@@ -206,7 +217,9 @@ def metric_summary(
     )
 
     if not result or result.sample_count == 0:
-        raise HTTPException(status_code=404, detail="No metrics in the requested window.")
+        raise HTTPException(
+            status_code=404, detail="No metrics in the requested window."
+        )
 
     summary = MetricSummary(
         server_id=server_id,
@@ -217,7 +230,7 @@ def metric_summary(
         avg_temperature=round(result.avg_temperature, 2),
         max_cpu=round(result.max_cpu, 2),
         max_temperature=round(result.max_temperature, 2),
-        sample_count=result.sample_count
+        sample_count=result.sample_count,
     )
 
     try:

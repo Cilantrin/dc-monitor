@@ -1,10 +1,11 @@
-from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
-from models import ServerStatus, AlertSeverity, AlertStatus
 
+from models import AlertSeverity, AlertStatus, ServerStatus
+from pydantic import BaseModel, Field
 
 # ─── Server Schemas ───────────────────────────────────────────────────────────
+
 
 class ServerCreate(BaseModel):
     hostname: str
@@ -41,11 +42,12 @@ class ServerOut(BaseModel):
     cpu_cores: int
     ram_gb: int
     created_at: datetime
-    
+
     model_config = {"from_attributes": True}
 
 
 # ─── Metric Schemas ───────────────────────────────────────────────────────────
+
 
 class MetricCreate(BaseModel):
     cpu_usage: float = Field(..., ge=0, le=100)
@@ -83,6 +85,7 @@ class MetricSummary(BaseModel):
 
 
 # ─── Alert Schemas ────────────────────────────────────────────────────────────
+
 
 class AlertCreate(BaseModel):
     server_id: int
