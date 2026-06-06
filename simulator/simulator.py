@@ -52,20 +52,14 @@ def simulate_value(baseline: float, volatility: float, t: float) -> float:
 def get_server_ids() -> dict:
     url = f"{API_BASE}/servers/"
     
-    # Extraemos la API Key de forma limpia
-    api_key = os.environ.get("API_KEY", "dc-monitor-secret-key")
-    
-    # Construimos la petición con el header de seguridad
     req = urllib.request.Request(
         url,
-        headers={"X-API-Key": api_key}
+        headers={"X-API-Key": API_KEY}
     )
     
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
-            # Leemos y deserializamos el JSON de la respuesta
             servers = json.loads(resp.read())
-            # Creamos un diccionario {hostname: id} para mapear las métricas
             return {s["hostname"]: s["id"] for s in servers}
     except Exception as e:
         logger.error(f"[simulator] Could not fetch servers: {e}")
@@ -75,15 +69,12 @@ def post_metric(server_id: int, payload: dict):
     url = f"{API_BASE}/servers/{server_id}/metrics/"
     data = json.dumps(payload).encode("utf-8")
     
-    # Obtenemos la API Key de las variables de entorno
-    api_key = os.environ.get("API_KEY", "dc-monitor-secret-key")
-    
     req = urllib.request.Request(
         url, 
         data=data,
         headers={
             "Content-Type": "application/json",
-            "X-API-Key": api_key
+            "X-API-Key": API_KEY
         },
         method="POST"
     )
@@ -148,6 +139,18 @@ def main():
                 logger.info(
                     f"{hostname:<16} "
                     f"CPU: {payload['cpu_usage']:5.1f}% "
+                    f"MEM: {payload['memory_usage']:5.1f}% "
+                    f"TEMP: {payload['temperature']:5.1f}C "
+                    f"NET↓: {payload['network_in']:6.1f} MB/s"
+                )
+
+        t += INTERVAL
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    main()
+:5.1f}% "
                     f"MEM: {payload['memory_usage']:5.1f}% "
                     f"TEMP: {payload['temperature']:5.1f}C "
                     f"NET↓: {payload['network_in']:6.1f} MB/s"
