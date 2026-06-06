@@ -1,31 +1,46 @@
-# DC Monitor — Datacenter Health API
+# DC Monitor — Datacenter Infrastructure Observability
 
-This is a containerized system that simulates, stores, and visualizes server metrics in real time.
+DC Monitor is a containerized, full-stack observability platform designed to ingest, process, and visualize real-time server telemetry. It implements a decoupled, event-driven architecture to ensure high throughput and low-latency data ingestion.
 
-## Architecture
-Five containers running on an isolated Docker network:
-* **API**: FastAPI endpoints for data management.
-* **Database**: PostgreSQL 16 for persistent storage of metrics and alerts.
-* **Cache**: Redis 7 to speed up heavy summary queries.
-* **Simulator**: Python script generating continuous metric data.
-* **Dashboard**: Nginx serving an interactive real-time UI.
+## System Architecture
 
-## What's New
-* **Hardware Specs**: The Server model now tracks `os`, `cpu_cores`, and `ram_gb` for better capacity planning.
-* **Cluster Expanded**: Added `backup-01`, `monitor-01`, and `loadbalancer-01` with custom load profiles.
-* **Smart Alerts**: The API prevents duplicate alerts and auto-resolves them when server metrics return to normal.
-* **New Endpoints**:
-  * `GET /servers/{id}/alerts`: Alert history per server with pagination.
-  * `GET /metrics/compare`: Side-by-side metric comparison for multiple servers.
-* **Redis Caching**: The `/summary` endpoint caches results for 60 seconds (TTL) to reduce database load.
+The platform is orchestrated via Docker Compose, utilizing five specialized services:
 
-## Config & Security
-* **API Key**: All main endpoints are protected. You must include the `X-API-Key` header (default: `dc-monitor-secret-key`) or get a `401 Unauthorized`.
-* **Telegram Alerts**: Provide `TELEGRAM_TOKEN` and `TELEGRAM_CHAT_ID` in your environment to receive critical alerts instantly.
-* **Simulation Speed**: Modify `INTERVAL_SECONDS` in `docker-compose.yml` to adjust how often metrics are generated (e.g., 5s for high precision, 30s to save storage).
+*   **Core API (FastAPI)**: High-performance backend handling data ingestion, business logic for automated alerting, and aggregated summary generation.
+*   **Persistent Storage (PostgreSQL 16)**: Reliable storage for server inventory, historical metrics, and alert audit trails.
+*   **Caching Layer (Redis 7)**: Distributed cache used to offload expensive aggregation queries and reduce database pressure.
+*   **Telemetry Simulator (Python)**: A realistic data generator that simulates heterogeneous server profiles with varied volatility and baseline load.
+*   **Web Dashboard (Vanilla JS + Nginx)**: A lightweight, real-time visualization interface providing critical infrastructure insights.
 
-## Dashboard Upgrades
-* **Theme & Layout**: Dark/Light mode and custom server ordering, both saved in `localStorage`.
-* **Pro Visualizations**: Includes a stress Heatmap and a Radar Chart to instantly spot overloaded servers.
-* **Live Alert Badge**: Persistent header counter for open critical alerts.
+## Data Flow & Pipeline
 
+1.  **Ingestion**: The simulator or external agents POST metric snapshots to the API. 
+2.  **Decoupling**: To minimize ingestion latency, the API persists the raw metric and immediately hands off the alerting logic to a **Background Task**.
+3.  **Analysis**: The alerting engine evaluates metrics against configured thresholds, deduplicates events, and manages the alert lifecycle (Auto-Resolution).
+4.  **Notification**: Critical events are pushed asynchronously to external sinks (e.g., Telegram Bot API).
+5.  **Consumption**: The dashboard polls the API, which serves cached aggregated stats from Redis to ensure sub-second response times regardless of database size.
+
+## Scaling Strategy
+
+*   **Non-Blocking I/O**: Leveraging FastAPI's asynchronous capabilities and Python's `BackgroundTasks` ensures that the data ingestion pipeline is never blocked by expensive side effects like external API calls (Telegram) or complex SQL analysis.
+*   **Read-Through Caching**: The `/summary` endpoint implements a 60-second TTL cache in Redis. This is critical for high-concurrency environments where multiple operators are monitoring the same cluster.
+*   **Database Reliability**: Uses `psycopg2` (production-grade drivers) and SQLAlchemy's connection pooling to manage database resources efficiently under load.
+
+## Quick Start
+
+1.  **Configure Environment**:
+    ```bash
+    cp .env.example .env
+    # Edit .env with your credentials
+    ```
+2.  **Deploy Stack**:
+    ```bash
+    docker-compose up --build
+    ```
+3.  **Access Dashboard**: Open `http://localhost:8080` in your browser.
+4.  **API Documentation**: Explore the OpenAPI spec at `http://localhost:8000/docs`.
+
+## Security
+
+*   **Header-Based Authentication**: All ingestion and management endpoints require a valid `X-API-Key`.
+*   **Fail-Fast Security**: The application implements module-level checks to ensure it cannot start without a valid security configuration, preventing accidental exposure in misconfigured environments.
