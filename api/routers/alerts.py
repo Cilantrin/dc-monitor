@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
@@ -7,8 +7,7 @@ from database import get_db
 from models import Alert, AlertStatus, AlertSeverity
 from schemas import AlertCreate, AlertUpdate, AlertOut
 
-from models import Server, Alert
-from schemas import ServerCreate, ServerUpdate, ServerOut, AlertOut
+from models import Server
 
 router = APIRouter(prefix="/alerts", tags=["Alerts"])
 
@@ -35,7 +34,6 @@ def list_alerts(
     if server_id:
         query = query.filter(Alert.server_id == server_id)
 
-    total = query.count()
     alerts = (
         query
         .order_by(Alert.created_at.desc())
@@ -119,7 +117,6 @@ def get_server_alerts(
     if status:
         query = query.filter(Alert.status == status)
 
-    total = query.count()
     alerts = (
         query
         .order_by(Alert.created_at.desc())

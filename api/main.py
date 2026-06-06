@@ -1,15 +1,21 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
+import logging
 
 from database import engine, SessionLocal
 import models
 from routers import servers, metrics, alerts, compare
 
-from fastapi import FastAPI, Depends
-from auth import require_api_key
 
 from fastapi.middleware.cors import CORSMiddleware
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("api.main")
 
 def seed_database(db: Session):
     if db.query(models.Server).count() > 0:
@@ -95,15 +101,6 @@ app.include_router(compare.router)
 def root():
     return {
         "service": "DC Monitor API",
-        "version": "1.0.0",
-        "status": "running",
-        "docs": "/docs",
-    }
-
-
-@app.get("/health", tags=["Health"])
-def health_check():
-    return {"status": "healthy"}
         "version": "1.0.0",
         "status": "running",
         "docs": "/docs",

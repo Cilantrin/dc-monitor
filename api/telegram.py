@@ -1,7 +1,6 @@
 import os
 import urllib.request
 import urllib.parse
-import json
 import logging
 
 logger = logging.getLogger("telegram")

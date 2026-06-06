@@ -31,7 +31,6 @@ def list_servers(
     if status:
         query = query.filter(Server.status == status)
 
-    total = query.count()
     servers = query.order_by(Server.id).offset(offset).limit(limit).all()
     
     return servers

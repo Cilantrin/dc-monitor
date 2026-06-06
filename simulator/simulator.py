@@ -14,7 +14,6 @@ import urllib.error
 import json
 import os
 import logging
-from datetime import datetime
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,8 +22,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger("simulator")
 
+# Configuration from environment variables
 API_BASE = os.environ.get("API_BASE_URL", "http://api:8000")
 INTERVAL = int(os.environ.get("INTERVAL_SECONDS", "10"))
+API_KEY = os.environ.get("API_KEY")
+
+if not API_KEY:
+    raise RuntimeError("API_KEY environment variable is required for the simulator.")
 
 # Server profiles: baseline and volatility per metric (baseline, volatility)
 PROFILES = {
@@ -139,18 +143,6 @@ def main():
                 logger.info(
                     f"{hostname:<16} "
                     f"CPU: {payload['cpu_usage']:5.1f}% "
-                    f"MEM: {payload['memory_usage']:5.1f}% "
-                    f"TEMP: {payload['temperature']:5.1f}C "
-                    f"NET↓: {payload['network_in']:6.1f} MB/s"
-                )
-
-        t += INTERVAL
-        time.sleep(INTERVAL)
-
-
-if __name__ == "__main__":
-    main()
-:5.1f}% "
                     f"MEM: {payload['memory_usage']:5.1f}% "
                     f"TEMP: {payload['temperature']:5.1f}C "
                     f"NET↓: {payload['network_in']:6.1f} MB/s"

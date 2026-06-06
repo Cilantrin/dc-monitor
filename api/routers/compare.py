@@ -2,10 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from datetime import datetime, timedelta
-from typing import List
 from database import get_db
 from models import Server, Metric
-from schemas import MetricSummary
 
 router = APIRouter(prefix="/metrics", tags=["Compare"])
 
