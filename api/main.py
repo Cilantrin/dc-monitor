@@ -55,7 +55,7 @@ def seed_database(db: Session):
     ]
     db.add_all(sample_servers)
     db.commit()
-    print("Database seeded with sample servers.")
+    logger.info("Database seeded with sample servers.")
 
 
 @asynccontextmanager
@@ -81,9 +81,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Permite peticiones desde cualquier origen
-    allow_methods=["*"],  # Permite todos los métodos (GET, POST, etc.)
-    allow_headers=["*"],  # Permite todos los headers (incluyendo X-API-Key)
+    allow_origins=["*"],  # Allow requests from any origin
+    allow_methods=["*"],  # Allow all HTTP methods
+    allow_headers=["*"],  # Allow all headers including X-API-Key
 )
 
 app.include_router(servers.router)
@@ -95,6 +95,15 @@ app.include_router(compare.router)
 def root():
     return {
         "service": "DC Monitor API",
+        "version": "1.0.0",
+        "status": "running",
+        "docs": "/docs",
+    }
+
+
+@app.get("/health", tags=["Health"])
+def health_check():
+    return {"status": "healthy"}
         "version": "1.0.0",
         "status": "running",
         "docs": "/docs",

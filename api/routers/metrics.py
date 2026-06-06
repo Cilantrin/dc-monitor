@@ -112,6 +112,7 @@ def _auto_generate_alerts(db: Session, server: Server, metric: Metric):
 def record_metric(
     server_id: int,
     payload: MetricCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     server = db.query(Server).filter(Server.id == server_id).first()
@@ -120,11 +121,10 @@ def record_metric(
 
     metric = Metric(server_id=server_id, **payload.model_dump())
     db.add(metric)
-    db.flush()
-
-    _auto_generate_alerts(db, server, metric)
     db.commit()
     db.refresh(metric)
+
+    background_tasks.add_task(_auto_generate_alerts, server.id, metric.id)
     return metric
 
 
@@ -194,7 +194,7 @@ def metric_summary(
     try:
         cached = cache.get(cache_key)
         if cached:
-            # json.loads convierte el string de Redis en dict para el modelo
+            # Deserialize cached JSON string to dictionary for the Pydantic model
             return MetricSummary(**json.loads(cached))
     except Exception:
         pass  # If Redis is unavailable, fall through to the database
@@ -221,6 +221,26 @@ def metric_summary(
 
     if not result or result.sample_count == 0:
         raise HTTPException(status_code=404, detail="No metrics in the requested window.")
+
+    summary = MetricSummary(
+        server_id=server_id,
+        hostname=server.hostname,
+        avg_cpu=round(result.avg_cpu, 2),
+        avg_memory=round(result.avg_memory, 2),
+        avg_disk=round(result.avg_disk, 2),
+        avg_temperature=round(result.avg_temperature, 2),
+        max_cpu=round(result.max_cpu, 2),
+        max_temperature=round(result.max_temperature, 2),
+        sample_count=result.sample_count
+    )
+
+    # Store in cache for 60 seconds
+    try:
+        cache.setex(cache_key, 60, json.dumps(summary.model_dump()))
+    except Exception:
+        pass  # If Redis is unavailable, continue without caching
+
+    return summarymetrics in the requested window.")
 
     summary = MetricSummary(
         server_id=server_id,
